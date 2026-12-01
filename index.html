@@ -1,0 +1,1061 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>카카오톡 1:1 채팅 목록 & 대화방</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+  body { background-color: #22252a; display: flex; justify-content: center; height: 100dvh; overflow: hidden; }
+
+  .app { width: 100%; max-width: 430px; height: 100dvh; background: #ffffff; color: #191919; display: flex; flex-direction: column; position: relative; overflow: hidden; }
+
+  /* 카톡 상단 알림 미리보기 배너 */
+  .toast-banner {
+    position: absolute;
+    top: 10px;
+    left: 12px;
+    right: 12px;
+    z-index: 500;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 11px 13px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+    border: 1px solid rgba(0, 0, 0, 0.06);
+    cursor: pointer;
+    opacity: 0;
+    transform: translateY(-135%);
+    pointer-events: none;
+    transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+  }
+  .toast-banner.show {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+  }
+  .toast-banner:active {
+    transform: translateY(0) scale(0.985);
+  }
+  .toast-icon-badge {
+    position: relative;
+    width: 42px;
+    height: 42px;
+    border-radius: 15px;
+    overflow: hidden;
+    flex-shrink: 0;
+    background: #fae100;
+  }
+  .toast-icon-badge img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .toast-body {
+    flex: 1;
+    min-width: 0;
+  }
+  .toast-top-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 2px;
+  }
+  .toast-app-sender {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+  }
+  .toast-k-tag {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1px 5px;
+    border-radius: 6px;
+    background: #fae100;
+    color: #191919;
+    font-size: 10px;
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+  .toast-sender {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #191919;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .toast-time {
+    font-size: 10.5px;
+    color: #8c959e;
+    flex-shrink: 0;
+  }
+  .toast-msg {
+    font-size: 13px;
+    color: #424a53;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.35;
+  }
+
+  /* 화면 전환 (채팅 목록 / 1:1 채팅방) */
+  .screen { display: none; flex-direction: column; width: 100%; height: 100%; }
+  .screen.active { display: flex; }
+
+  /* ================= 채팅 목록 화면 ================= */
+  .list-header { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px 14px; background: #ffffff; border-bottom: 1px solid #f0f1f3; }
+  .list-title { font-size: 20px; font-weight: 800; color: #191919; }
+  .list-sub { font-size: 12px; color: #888; }
+
+  .chat-list { flex: 1; overflow-y: auto; background: #ffffff; }
+  .chat-item { display: flex; align-items: center; padding: 13px 18px; gap: 13px; cursor: pointer; border-bottom: 1px solid #f7f8f9; transition: background 0.12s ease; }
+  .chat-item:active { background: #f2f4f7; }
+
+  .list-avatar { width: 52px; height: 52px; border-radius: 20px; overflow: hidden; flex-shrink: 0; background: #eef1f4; }
+  .list-avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+  .list-mid { flex: 1; min-width: 0; }
+  .list-name-row { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+  .list-name { font-size: 15.5px; font-weight: 700; color: #191919; }
+  .list-last-msg { font-size: 13px; color: #6e7781; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .list-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex-shrink: 0; }
+  .list-time { font-size: 11px; color: #9aa2ac; }
+  .unread-badge { min-width: 19px; height: 19px; padding: 0 6px; border-radius: 999px; background: #ff4d3a; color: #ffffff; font-size: 11px; font-weight: 700; display: none; align-items: center; justify-content: center; }
+  .unread-badge.show { display: inline-flex; }
+
+  .list-notice { padding: 12px 18px; background: #fafbfc; border-top: 1px solid #eef0f2; font-size: 12px; color: #666; text-align: center; }
+
+  /* ================= 1:1 채팅방 화면 ================= */
+  .room-screen { background: #b2c7d9; }
+
+  .room-header { display: flex; align-items: center; padding: 10px 12px; background: #a9bfd2; border-bottom: 1px solid rgba(0,0,0,0.08); z-index: 10; gap: 8px; }
+  .back-btn { display: inline-flex; align-items: center; gap: 2px; background: transparent; border: none; color: #191919; font-size: 15px; font-weight: 700; padding: 6px 8px 6px 4px; border-radius: 10px; cursor: pointer; flex-shrink: 0; }
+  .back-btn:active { background: rgba(0,0,0,0.08); }
+  .back-chevron { font-size: 22px; line-height: 1; font-weight: 400; }
+  .total-unread { font-size: 13px; font-weight: 700; color: #2b3945; min-width: 14px; text-align: center; }
+
+  .room-avatar { width: 38px; height: 38px; border-radius: 14px; overflow: hidden; flex-shrink: 0; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.12); }
+  .room-avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .room-title-wrap { flex: 1; min-width: 0; }
+  .room-name { font-size: 16px; font-weight: 700; color: #191919; }
+
+  .chat-stage { flex: 1; position: relative; overflow: hidden; display: flex; flex-direction: column; }
+  .room-pane { display: none; flex: 1; padding: 14px 14px 20px; overflow-y: auto; flex-direction: column; gap: 10px; scroll-behavior: smooth; }
+  .room-pane.active { display: flex; }
+
+  .date-divider { text-align: center; font-size: 11.5px; color: #ffffff; background: rgba(0,0,0,0.18); align-self: center; padding: 4px 12px; border-radius: 12px; margin: 4px 0 6px; }
+
+  /* 말풍선 */
+  .msg-row { display: flex; align-items: flex-start; gap: 8px; max-width: 84%; animation: fadeIn 0.22s ease-out; }
+  .msg-row.other { align-self: flex-start; }
+  .msg-row.user { align-self: flex-end; flex-direction: row-reverse; }
+
+  .msg-avatar { width: 34px; height: 34px; border-radius: 13px; overflow: hidden; flex-shrink: 0; background: #fff; margin-top: 2px; }
+  .msg-avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+  .msg-content { display: flex; flex-direction: column; }
+  .other .msg-content { align-items: flex-start; }
+  .user .msg-content { align-items: flex-end; }
+
+  .sender-label { font-size: 11.5px; color: #2d3c49; margin-bottom: 3px; font-weight: 600; }
+  .bubble-wrap { display: flex; align-items: flex-end; gap: 5px; }
+  .user .bubble-wrap { flex-direction: row-reverse; }
+
+  .bubble { padding: 9px 13px; border-radius: 15px; font-size: 14px; line-height: 1.45; word-break: keep-all; box-shadow: 0 1px 1.5px rgba(0,0,0,0.08); max-width: 255px; }
+  .other .bubble { background: #ffffff; color: #191919; border-top-left-radius: 3px; }
+  .user .bubble { background: #fae100; color: #191919; border-top-right-radius: 3px; }
+
+  .bubble-img { display: block; max-width: 210px; width: 100%; border-radius: 10px; object-fit: cover; cursor: pointer; transition: transform 0.14s ease; }
+  .bubble-img:active { transform: scale(0.98); }
+  .bubble-img + .bubble-text { margin-top: 6px; }
+
+  .time { font-size: 10px; color: #3c4b57; flex-shrink: 0; }
+
+  /* 입력 중 표시 */
+  .typing { display: none; align-self: flex-start; background: #ffffff; padding: 10px 14px; border-radius: 15px; border-top-left-radius: 3px; gap: 4px; align-items: center; margin-top: 2px; box-shadow: 0 1px 1.5px rgba(0,0,0,0.08); }
+  .typing span { width: 6px; height: 6px; background: #8795a1; border-radius: 50%; animation: bounce 1.2s infinite ease-in-out; }
+  .typing span:nth-child(2) { animation-delay: 0.2s; }
+  .typing span:nth-child(3) { animation-delay: 0.4s; }
+
+  /* 하단 선택지 영역 */
+  .choices-area { padding: 12px 14px 20px; background: #f7f8fa; border-top: 1px solid #e2e5e9; display: flex; flex-direction: column; gap: 8px; min-height: 86px; justify-content: center; }
+  .choice-btn { background: #ffffff; color: #191919; border: 1.5px solid #e5c900; padding: 12px 14px; border-radius: 12px; font-size: 13.5px; font-weight: 600; text-align: left; cursor: pointer; transition: all 0.14s ease; line-height: 1.38; }
+  .choice-btn:active { background: #fae100; transform: scale(0.985); }
+  .waiting-text { text-align: center; font-size: 13px; color: #6c757d; }
+
+  /* 엔딩 카드 */
+  .ending-card { background: #ffffff; border-radius: 16px; padding: 18px 16px; text-align: center; margin-top: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.12); animation: fadeIn 0.35s ease; }
+  .ending-badge { display: inline-block; background: #fae100; color: #191919; font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 10px; margin-bottom: 8px; }
+  .ending-title { font-size: 17px; font-weight: 800; color: #191919; margin-bottom: 8px; }
+  .ending-desc { font-size: 13.5px; color: #495057; line-height: 1.55; margin-bottom: 14px; }
+  .restart-btn { background: #191919; color: #fae100; border: none; padding: 10px 20px; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer; }
+
+  /* 전체 화면 이미지 확대 뷰어 */
+  .img-viewer { display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.92); z-index: 9999; align-items: center; justify-content: center; padding: 20px; animation: fadeIn 0.18s ease; }
+  .img-viewer.open { display: flex; }
+  .img-viewer-stage { position: relative; max-width: 100%; max-height: 100%; display: flex; align-items: center; justify-content: center; }
+  .img-viewer-stage img { max-width: 100vw; max-height: 90dvh; width: auto; height: auto; border-radius: 10px; object-fit: contain; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); }
+  .img-viewer-close { position: fixed; top: 16px; right: 16px; width: 40px; height: 40px; border-radius: 999px; border: none; background: rgba(255, 255, 255, 0.16); color: #ffffff; font-size: 24px; line-height: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 10000; }
+  .img-viewer-close:active { background: rgba(255, 255, 255, 0.3); }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes bounce { 0%, 80%, 100% { transform: scale(0.65); opacity: 0.4; } 40% { transform: scale(1); opacity: 1; } }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- 카톡 상단 알림 미리보기 배너 -->
+  <div class="toast-banner" id="toastBanner" role="button" tabindex="0" aria-label="새 메시지 알림 미리보기">
+    <div class="toast-icon-badge">
+      <img id="toastAvatar" src="" alt="발신자">
+    </div>
+    <div class="toast-body">
+      <div class="toast-top-row">
+        <div class="toast-app-sender">
+          <span class="toast-k-tag">TALK</span>
+          <span class="toast-sender" id="toastSender">정우영</span>
+        </div>
+        <span class="toast-time" id="toastTime">방금</span>
+      </div>
+      <div class="toast-msg" id="toastMsg">새 메시지가 도착했습니다.</div>
+    </div>
+  </div>
+
+  <!-- ================= 1. 채팅 목록 화면 ================= -->
+  <div class="screen active" id="listScreen">
+    <div class="list-header">
+      <span class="list-title">채팅</span>
+      <span class="list-sub">1:1 대화방</span>
+    </div>
+
+    <div class="chat-list">
+      <div class="chat-item" onclick="handleRoomSelect('yunho')">
+        <div class="list-avatar"><img src="./IMG_6874.jpeg" alt="정윤호"></div>
+        <div class="list-mid">
+          <div class="list-name-row"><span class="list-name">정윤호</span></div>
+          <div class="list-last-msg" id="lastMsg-yunho">대화 내역 없음</div>
+        </div>
+        <div class="list-right">
+          <span class="list-time" id="lastTime-yunho"></span>
+          <span class="unread-badge" id="badge-yunho">0</span>
+        </div>
+      </div>
+
+      <div class="chat-item" onclick="handleRoomSelect('wooyoung')">
+        <div class="list-avatar"><img src="./IMG_6872.jpeg" alt="정우영"></div>
+        <div class="list-mid">
+          <div class="list-name-row"><span class="list-name">정우영</span></div>
+          <div class="list-last-msg" id="lastMsg-wooyoung">너까지하면 다섯명ㅋㅋ</div>
+        </div>
+        <div class="list-right">
+          <span class="list-time" id="lastTime-wooyoung">오후 6:45</span>
+          <span class="unread-badge" id="badge-wooyoung">0</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="list-notice">방을 눌러 1:1 대화를 확인하거나 진행하세요.</div>
+  </div>
+
+  <!-- ================= 2. 1:1 채팅방 화면 ================= -->
+  <div class="screen room-screen" id="roomScreen">
+    <div class="room-header">
+      <button class="back-btn" onclick="goToChatList()" aria-label="채팅 목록으로 뒤로가기">
+        <span class="back-chevron">&lt;</span>
+        <span class="total-unread" id="headerTotalUnread"></span>
+      </button>
+      <div class="room-avatar"><img id="roomAvatar" src="" alt="프로필"></div>
+      <div class="room-title-wrap">
+        <div class="room-name" id="roomName">정윤호</div>
+      </div>
+    </div>
+
+    <div class="chat-stage">
+      <div class="room-pane active" id="pane-yunho">
+        <div class="date-divider" data-day="0">오늘</div>
+        <div class="typing" id="typing-yunho"><span></span><span></span><span></span></div>
+      </div>
+
+      <div class="room-pane" id="pane-wooyoung">
+        <div class="date-divider" data-day="0">오늘</div>
+        <div class="typing" id="typing-wooyoung"><span></span><span></span><span></span></div>
+      </div>
+    </div>
+
+    <div class="choices-area" id="choicesArea">
+      <div class="waiting-text">대화를 선택해 진행하세요.</div>
+    </div>
+  </div>
+</div>
+
+<!-- 전체 화면 이미지 뷰어 -->
+<div class="img-viewer" id="imageViewerModal" role="dialog" aria-modal="true" aria-label="이미지 확대 보기">
+  <button class="img-viewer-close" id="imgViewerClose" type="button" aria-label="확대 보기 닫기">&times;</button>
+  <div class="img-viewer-stage" id="imgViewerStage">
+    <img id="imgViewerTarget" src="" alt="확대된 채팅 이미지">
+  </div>
+</div>
+
+<script>
+  const PHOTOS = {
+    wooyoung: "./IMG_6872.jpeg",
+    yunho: "./IMG_6874.jpeg"
+  };
+
+  const CHARS = {
+    wooyoung: { name: "정우영", photo: PHOTOS.wooyoung },
+    yunho: { name: "정윤호", photo: PHOTOS.yunho }
+  };
+// 채팅 목록에 미리 띄워둘 초기 대화 프리셋
+  const INITIAL_PRESETS = {
+    yunho: {
+      lastMsg: "자기야 나 원정 숙소 도착했어 이번 주 몇시에 올거야?",
+      lastTime: "오후 7:00",
+      lines: [
+        { who: "yunho", text: "자기야 나 원정 숙소 도착했어 이번 주 몇시에 올거야?", time: "오후 7:00" }
+      ]
+    },
+    wooyoung: {
+      lastMsg: "너까지하면 다섯명ㅋㅋ",
+      lastTime: "오후 6:45",
+      lines: [
+        { who: "wooyoung", text: "머해", time: "오후 2:11" },
+        { who: "user", text: "걍 침대 ㅋ 누워잇음", time: "오후 2:17" },
+        { who: "wooyoung", img: "./wy1.jpeg", time: "오후 2:17" },
+        { who: "wooyoung", text: "오빤 한국왔다 ㅋ", time: "오후 2:17" },
+        { who: "user", text: "어쩌라곸ㅋㅋ", time: "오후 2:30" },
+        { who: "user", text: "셀카는 왜 또 보내;", time: "오후 2:30" },
+        { who: "wooyoung", text: "눈정화 하라고^^", time: "오후 2:31" },
+        { who: "wooyoung", text: "이번주 콘서트", time: "오후 6:45" },
+        { who: "wooyoung", text: "산이도 온대", time: "오후 6:45" },
+        { who: "wooyoung", text: "너까지하면 다섯명ㅋㅋ", time: "오후 6:45" }
+      ]
+    }
+  };
+  // 첫 챕터 기본 시작 시각: 오후 7시 00분 (19 * 60 = 1140분)
+  const START_MINUTES = 19 * 60;
+  let simMinutes = START_MINUTES;
+  let hasFirstMessage = false;
+  const lastRoomDay = { yunho: 0, wooyoung: 0 };
+
+  function parseTimeToMinutes(hhmm) {
+    if (typeof hhmm !== "string") return null;
+    const match = hhmm.trim().match(/^(\d{1,2}):(\d{2})$/);
+    if (!match) return null;
+    const h = Number(match[1]);
+    const m = Number(match[2]);
+    if (h < 0 || h > 23 || m < 0 || m > 59) return null;
+    return h * 60 + m;
+  }
+
+  function getDayIndex(totalMins) {
+    return Math.floor(totalMins / 1440);
+  }
+
+  function formatDayLabel(dayIndex) {
+    if (dayIndex <= 0) return "오늘";
+    if (dayIndex === 1) return "내일";
+    return `${dayIndex}일 뒤`;
+  }
+
+  function formatSimTime(totalMins) {
+    const wrapped = ((totalMins % 1440) + 1440) % 1440;
+    const h24 = Math.floor(wrapped / 60);
+    const m = String(wrapped % 60).padStart(2, "0");
+    const ap = h24 >= 12 ? "오후" : "오전";
+    const h12 = h24 % 12 || 12;
+    return `${ap} ${h12}:${m}`;
+  }
+
+  // 기본 경과 분을 0으로 두어 at / addMins 지정 시에만 시간이 변하도록 설정
+  function resolveNextTime({ at, addMins, defaultStep = 0 } = {}) {
+    const explicitMins = parseTimeToMinutes(at);
+    if (explicitMins !== null) {
+      const currentDay = getDayIndex(simMinutes);
+      const currentTimeOfDay = ((simMinutes % 1440) + 1440) % 1440;
+      const nextDay = (hasFirstMessage && explicitMins < currentTimeOfDay) ? currentDay + 1 : currentDay;
+      simMinutes = nextDay * 1440 + explicitMins;
+    } else if (typeof addMins === "number" && !Number.isNaN(addMins)) {
+      simMinutes += addMins;
+    } else if (!hasFirstMessage) {
+      simMinutes = START_MINUTES;
+    } else {
+      simMinutes += defaultStep;
+    }
+    hasFirstMessage = true;
+    return {
+      timeStr: formatSimTime(simMinutes),
+      dayIndex: getDayIndex(simMinutes)
+    };
+  }
+
+  function syncDateDivider(roomKey, dayIndex) {
+    if (dayIndex > lastRoomDay[roomKey]) {
+      const pane = panes[roomKey];
+      const typingEl = typings[roomKey];
+      const divider = document.createElement("div");
+      divider.className = "date-divider dynamic-divider";
+      divider.dataset.day = String(dayIndex);
+      divider.innerText = formatDayLabel(dayIndex);
+      pane.insertBefore(divider, typingEl);
+      lastRoomDay[roomKey] = dayIndex;
+    }
+  }
+
+  const story = {
+    start_yunho: {
+      room: "yunho",
+      at: "오후 7:00",
+      lines: [
+        { room: "yunho", who: "user", text: "미안 윤호얌 ㅠ 이번주는 못갈것가태 담주에 보쟝....", at: "오후 7:30" },
+        { room: "yunho", who: "yunho", text: "또?..." },
+        { room: "yunho", who: "yunho", text: "솔직히 서운해...." },
+        { room: "yunho", who: "yunho", text: "난 니가 와서 응원해 주는 게 제일 큰 힘인데 우리 못본지 일주일째야" },
+        { room: "yunho", who: "user", text: "너 말을 좀 이상하게 한다 윤호야 나도 내 일정이 있잖아 ㅎ; 왜 나만 매번 너한테 맞춰야 하는 건데?", at: "오후 7:35" },
+        { room: "wooyoung", who: "wooyoung", text: "야야야야야야", at: "오후 7:35" },
+        { room: "wooyoung", who: "wooyoung", text: "너 콘서트 올 거지? 5장 표 따로 빼둔다?" },
+        { room: "yunho", who: "yunho", text: "그런말이 아니잖아 그날은 내 선발 등판 날이니까 그렇지..ㅠ" },
+        { room: "yunho", who: "yunho", text: "무슨 중요한 일이 있는거야?" }
+      ],
+
+   
+    },
+
+    invite_wooyoung_chat: {
+      room: "wooyoung",
+      lines: [
+        { who: "user", text: "쏘리ㅜ 지금봄" }
+      ],
+      choices: [
+        { text: "윤호의 경기를 보러 간다", addMins: 5 },
+        { text: "우영의 콘서트를 보러 간다", addMins: 15 }
+      ]
+    },
+
+    choice1_yunho_chat: {
+      room: "yunho",
+      lines: [
+        { who: "user", text: "나 그냥 경기 보러 갈게" },
+        { who: "yunho", text: "약속 있는 거 아니었어?" },
+        { who: "user", text: "걍 취소함ㅎ" },
+        { who: "user", text: "누가 너~무 서운해해서 우정 파토냈다 ㅋㅋ" },
+        { who: "user", text: "나 왕따 되면 니가 책임져야돼 ㅡㅡ" },
+        { who: "yunho", text: "나 진짜 괜찮은데 ㅎㅎ" },
+        { who: "user", text: "그럼 나 걍 약속 가두돼?" },
+        { who: "yunho", text: "퀄스플 하고 수훈까지 약속할게ㅋㅋ" },
+        { who: "yunho", text: "고마워 진짜🥺" }
+      ],
+      choices: [
+        { text: "정우영 1:1 톡방으로 이동하기", next: "choice1_wooyoung_chat", addMins: 8 }
+      ]
+    },
+
+    choice1_wooyoung_chat: {
+      room: "wooyoung",
+      lines: [
+        { who: "user", text: "먄 ㅠ 그날 윤호 보러 가야할듯" },
+        { who: "wooyoung", text: "서운하다 서운해 ㅋㅋ 난 이제 친구도 아니다 이거지?" },
+        { who: "wooyoung", text: "알았어 어쩔수없지뭐" },
+        { who: "user", text: "나중에 밥살게 진짜 쏘리ㅜ" }
+      ],
+      choices: [
+        { text: "정윤호 메시지 확인하기", next: "later_yunho_date_chat", at: "21:15" }
+      ]
+    },
+
+    choice2_yunho_chat: {
+      room: "yunho",
+      lines: [
+        { who: "user", text: "그날 애들이랑 같이 우영이 콘서트 가기로 했어" },
+        { who: "yunho", text: "진심이야? 그날 내 선발 날인거 알지?..." },
+        { who: "user", text: "니 선발 등판일정보다 훨씬 먼저 약속된거야", at: "19:40" },
+        { who: "user", text: "나도 갑자기 선발 로테가 꼬일 줄 몰랐어 그게 내 잘못은 아니잖아" },
+        { who: "yunho", text: "아무리 그래도 그렇지" },
+        { who: "yunho", text: "너 내가 남친인건 알지? 자기야 난 이해가 안가 남친 경기가 아니라" },
+        { who: "yunho", text: "친구 그것도 남자인 친구 콘서트 가는 걸 이해하라고?" },
+        { who: "user", text: "정말 오래된 친구일 뿐이야! 왜 그렇게까지 화를 내?" },
+        { who: "yunho", text: "자기야 나는 우리가 왜 걔 때문에 싸워야 하는지 모르겠어." },
+        { who: "yunho", text: "나는 니가 내 경기를 보러 오지 않아서 화난 게 아니야." },
+        { who: "yunho", text: "날 버리고 걜 보러 갔단 게 화난 거지." }
+      ],
+      choices: [
+        { text: "정우영 1:1 톡방으로 이동하기", next: "choice2_wooyoung_chat", addMins: 10 }
+      ]
+    },
+
+    choice2_wooyoung_chat: {
+      room: "wooyoung",
+      lines: [
+        { who: "user", text: "콘서트 간다고 했더니 윤호가 엄청 화냈어… 남녀 사이에 친구가 어딨냐면서." },
+        { who: "wooyoung", text: "왜 너만 걔를 보러 가야 하냐? 걔가 한 번이라도 니 일정에 맞춘 적 있어? 너 바보야?" },
+        { who: "wooyoung", text: "솔직히 나 전부터 걔 영 마음에 안 들었어. 너만 고생하는 것 같아서." },
+        { who: "user", text: "(계속 부딪히는 일상에 지쳐간다…)" }
+      ],
+      choices: [
+        { text: "시나리오 1. 너무 지쳤다며 생각할 시간을 갖자고 한다 (사실상 이별)", next: "breakup_to_slump_wooyoung", addMins: 1440 },
+        { text: "시나리오 2. 윤호에게 미안하다고 사과하고 다시 만난다", next: "apologize_yunho_chat", addMins: 30 }
+      ]
+    },
+
+    apologize_yunho_chat: {
+      room: "yunho",
+      lines: [
+        { who: "user", text: "미안해 윤호야… 내가 경솔했어. 우리 다시 만나자." },
+        { who: "yunho", text: "알았어… 나도 너 놓치기 싫어서 그래. 다시 사귀자." },
+        { who: "yunho", text: "근데 요즘 야구 스케줄이 너무 바빠서 내가 너 보러 가긴 힘들어. 니가 경기를 보러 와야 만날 수 있어." },
+        { who: "yunho", text: "경기 끝나고 만나더라도 아주 짧게밖에 못 보겠지만 그래도 보자." }
+      ],
+      choices: [
+        { text: "경기 후 짧은 데이트 중, 우영 톡방 확인하기", next: "date_wooyoung_msg_chat", addMins: 180 }
+      ]
+    },
+
+    later_yunho_date_chat: {
+      room: "yunho",
+      lines: [
+        { who: "yunho", text: "자기야 원정이랑 훈련 스케줄 때문에 내가 너 보러 가긴 어렵고, 니가 경기 와야 만날 수 있어." },
+        { who: "yunho", text: "경기 끝나고 만나도 진짜 짧게밖에 못 보지만 그래도 같이 있어서 좋다." },
+        { who: "user", text: "(잠시 폰을 보는 사이, 우영에게 카톡이 왔다.)" }
+      ],
+      choices: [
+        { text: "우영 톡방으로 이동하기", next: "date_wooyoung_msg_chat", addMins: 3 }
+      ]
+    },
+
+    date_wooyoung_msg_chat: {
+      room: "wooyoung",
+      lines: [
+        { who: "wooyoung", text: "오늘 야구 보러 갔어? 너 패요 아니라매~ ㅋㅋㅋㅋㅋㅋ" }
+      ],
+      choices: [
+        { text: "다시 정윤호 1:1 톡방으로 이동하기", next: "fight_after_wooyoung_msg", addMins: 2 }
+      ]
+    },
+
+    fight_after_wooyoung_msg: {
+      room: "yunho",
+      lines: [
+        { who: "yunho", text: "이게 뭐야? 지금 나랑 데이트하면서 이런 카톡을 주고받아?" },
+        { who: "user", text: "그냥 친구끼리 하는 카톡일 뿐이야! 왜 이렇게 화를 내?" },
+        { who: "yunho", text: "난 도저히 이해 못 하겠어. 우리 이쯤에서 그만하자." },
+        { who: "user", text: "(결국 이 문제로 우리는 헤어지게 되었다.)" }
+      ],
+      choices: [
+        { text: "이별 후 정우영 톡방으로 이동하기", next: "breakup_to_slump_wooyoung", addMins: 1440 }
+      ]
+    },
+
+    breakup_to_slump_wooyoung: {
+      room: "wooyoung",
+      lines: [
+        { who: "user", text: "(헤어진 뒤 윤호가 등판할 때마다 패전투수가 되거나 조기강판되며 슬럼프를 겪고 있다는 걸 알게 됐다…)" },
+        { who: "user", text: "우영아… 야구 선수 슬럼프는 금방 극복하지?" },
+        { who: "wooyoung", text: "글쎄?ㅋㅋ 다 자기 하기 나름 아닐까?" },
+        { who: "wooyoung", text: "근데 나 곧 시구하러 감. 부럽지 ㅋㅋㅋㅋ" }
+      ],
+      choices: [
+        { text: "정윤호 1:1 톡방 확인하기", next: "yunho_recontact_chat", addMins: 45 }
+      ]
+    },
+
+    yunho_recontact_chat: {
+      room: "yunho",
+      lines: [
+        { who: "yunho", text: "자기야… 나 요즘 야구도 제대로 안 되고 너무 힘들어. 내가 잘못했어. 다시 만나자." },
+        { who: "user", text: "(윤호의 연락을 받고 마음이 흔들린다…)" }
+      ],
+      choices: [
+        { text: "우영 톡방으로 이동해 윤호 연락 알리기", next: "wooyoung_confession_chat", addMins: 6 }
+      ]
+    },
+
+    wooyoung_confession_chat: {
+      room: "wooyoung",
+      lines: [
+        { who: "user", text: "우영아… 윤호한테 다시 만나자고 연락 왔어. 다시 사귈지 고민돼." },
+        { who: "wooyoung", text: "무슨 대답을 원하는 거야?" },
+        { who: "wooyoung", text: "너 사실 다 알고 있잖아." },
+        { who: "wooyoung", text: "내가 너 좋아하는 거." },
+        { who: "wooyoung", text: "더는 친구 노릇 못 해먹겠다." },
+        { who: "wooyoung", text: "나 너 좋아해." }
+      ],
+      choices: [
+        { text: "정윤호 1:1 톡방 확인하기", next: "yunho_plea_chat", addMins: 4 }
+      ]
+    },
+
+    yunho_plea_chat: {
+      room: "yunho",
+      lines: [
+        { who: "yunho", text: "내가 멍청했어." },
+        { who: "yunho", text: "내가 전부 잘못했어." },
+        { who: "yunho", text: "제발 다시 만나줘." }
+      ],
+      choices: [
+        { text: "엔딩 1. 윤호와 재결합한다", next: "ending_1", addMins: 5 },
+        { text: "엔딩 2. 우영의 고백을 받아주고 사귄다", next: "ending_2", addMins: 5 }
+      ]
+    },
+
+    ending_1: {
+      room: "yunho",
+      lines: [
+        { who: "user", text: "윤호야… 우리 다시 만나자." },
+        { who: "yunho", text: "진짜야? 고마워 자기야… 나 이제 절대 놓지 않을게." }
+      ],
+      ending: {
+        badge: "ENDING 01",
+        title: "윤호와 재결합, 우영과는 애매모호한 친구로 남음",
+        desc: "윤호와 다시 연인이 되었지만, 이미 우영의 고백을 들은 이상 예전처럼 편한 친구로 돌아갈 수는 없게 되었습니다."
+      }
+    },
+
+    ending_2: {
+      room: "wooyoung",
+      lines: [
+        { who: "user", text: "우영아… 나도 너랑 사귀고 싶어." },
+        { who: "wooyoung", text: "진짜지? 나 지금 꿈꾸는 거 아니지… 잘해보자." }
+      ],
+      ending: {
+        badge: "ENDING 02",
+        title: "우영과 사귐, 윤호는 다신 만나지 못한다",
+        desc: "오랜 짝사랑 끝에 우영의 여자친구가 되었습니다. 대신 윤호와는 완전히 끝나며 다시는 만날 수 없게 되었습니다."
+      }
+    }
+  };
+
+  const listScreen = document.getElementById("listScreen");
+  const roomScreen = document.getElementById("roomScreen");
+  const choicesArea = document.getElementById("choicesArea");
+  const roomAvatar = document.getElementById("roomAvatar");
+  const roomName = document.getElementById("roomName");
+  const headerTotalUnread = document.getElementById("headerTotalUnread");
+
+  const toastBanner = document.getElementById("toastBanner");
+  const toastAvatar = document.getElementById("toastAvatar");
+  const toastSender = document.getElementById("toastSender");
+  const toastTime = document.getElementById("toastTime");
+  const toastMsg = document.getElementById("toastMsg");
+  let toastTimer = null;
+  let toastTargetRoom = null;
+
+  const imgViewerModal = document.getElementById("imageViewerModal");
+  const imgViewerTarget = document.getElementById("imgViewerTarget");
+  const imgViewerClose = document.getElementById("imgViewerClose");
+  const imgViewerStage = document.getElementById("imgViewerStage");
+
+  const panes = {
+    yunho: document.getElementById("pane-yunho"),
+    wooyoung: document.getElementById("pane-wooyoung")
+  };
+
+  const typings = {
+    yunho: document.getElementById("typing-yunho"),
+    wooyoung: document.getElementById("typing-wooyoung")
+  };
+
+  const unreadCount = { yunho: 0, wooyoung: 0 };
+  let hasStartedYunhoStory = false;
+  let isPlaying = false;
+  let activeSceneKey = null;
+  let isSceneFinished = false;
+  let currentRoom = "yunho";
+  let screenMode = "list";
+
+  function hideToastBanner() {
+    toastBanner.classList.remove("show");
+    if (toastTimer) {
+      clearTimeout(toastTimer);
+      toastTimer = null;
+    }
+  }
+
+  function showToastBanner(roomKey, previewText, timeStr) {
+    const c = CHARS[roomKey];
+    if (!c) return;
+    toastTargetRoom = roomKey;
+    toastAvatar.src = c.photo;
+    toastSender.innerText = c.name;
+    toastTime.innerText = timeStr || "방금";
+    toastMsg.innerText = previewText || "새 메시지가 도착했습니다.";
+    toastBanner.classList.add("show");
+
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      hideToastBanner();
+    }, 3000);
+  }
+
+  toastBanner.addEventListener("click", () => {
+    const target = toastTargetRoom;
+    hideToastBanner();
+    if (target) handleRoomSelect(target);
+  });
+
+  function openImageViewer(src, altText = "확대된 채팅 이미지") {
+    if (!src) return;
+    imgViewerTarget.src = src;
+    imgViewerTarget.alt = altText;
+    imgViewerModal.classList.add("open");
+  }
+
+  function closeImageViewer() {
+    imgViewerModal.classList.remove("open");
+    imgViewerTarget.src = "";
+  }
+
+  imgViewerClose.addEventListener("click", (e) => {
+    e.stopPropagation();
+    closeImageViewer();
+  });
+
+  imgViewerModal.addEventListener("click", (e) => {
+    if (e.target === imgViewerModal || e.target === imgViewerStage) {
+      closeImageViewer();
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && imgViewerModal.classList.contains("open")) {
+      closeImageViewer();
+    }
+  });
+
+  document.addEventListener("click", (e) => {
+    const imgEl = e.target.closest(".bubble-img");
+    if (imgEl) {
+      e.stopPropagation();
+      openImageViewer(imgEl.getAttribute("src"), imgEl.getAttribute("alt") || "확대된 채팅 이미지");
+    }
+  });
+
+  function createBubbleElement(roomKey, { who, text, img, timeStr }) {
+    const row = document.createElement("div");
+    const imgHtml = img
+      ? `<img class="bubble-img" src="${img}" alt="대화 첨부 이미지">`
+      : "";
+    const textHtml = text
+      ? `<div class="bubble-text">${text}</div>`
+      : "";
+    const bodyHtml = `<div class="bubble">${imgHtml}${textHtml}</div>`;
+
+    if (who === "user") {
+      row.className = "msg-row user";
+      row.innerHTML = `
+        <div class="msg-content">
+          <div class="bubble-wrap">
+            ${bodyHtml}
+            <span class="time">${timeStr}</span>
+          </div>
+        </div>
+      `;
+    } else {
+      const c = CHARS[roomKey];
+      row.className = "msg-row other";
+      row.innerHTML = `
+        <div class="msg-avatar"><img src="${c.photo}" alt="${c.name}"></div>
+        <div class="msg-content">
+          <span class="sender-label">${c.name}</span>
+          <div class="bubble-wrap">
+            ${bodyHtml}
+            <span class="time">${timeStr}</span>
+          </div>
+        </div>
+      `;
+    }
+    return row;
+  }
+
+  function applyInitialPresets() {
+    Object.keys(INITIAL_PRESETS).forEach(roomKey => {
+      const preset = INITIAL_PRESETS[roomKey];
+      const pane = panes[roomKey];
+      const typingEl = typings[roomKey];
+
+      (preset.lines || []).forEach(item => {
+        const row = createBubbleElement(roomKey, {
+          who: item.who,
+          text: item.text,
+          img: item.img,
+          timeStr: item.time
+        });
+        pane.insertBefore(row, typingEl);
+      });
+
+      document.getElementById(`lastMsg-${roomKey}`).innerText = preset.lastMsg;
+      document.getElementById(`lastTime-${roomKey}`).innerText = preset.lastTime;
+    });
+  }
+
+  function updateUnreadUI() {
+    ["yunho", "wooyoung"].forEach(k => {
+      const badge = document.getElementById(`badge-${k}`);
+      if (unreadCount[k] > 0) {
+        badge.innerText = unreadCount[k];
+        badge.classList.add("show");
+      } else {
+        badge.classList.remove("show");
+      }
+    });
+
+    const otherUnread = (currentRoom === "yunho" ? unreadCount.wooyoung : unreadCount.yunho);
+    headerTotalUnread.innerText = otherUnread > 0 ? otherUnread : "";
+  }
+
+  function getWaitingTextForRoom(roomKey) {
+    const name = CHARS[roomKey]?.name || "상대방";
+    return `${name} 쪽 대화 진행 중...`;
+  }
+
+  function syncChoicesForCurrentRoom() {
+    if (isPlaying) {
+      choicesArea.innerHTML = `<div class="waiting-text">${getWaitingTextForRoom(currentRoom)}</div>`;
+      return;
+    }
+
+    if (isSceneFinished && activeSceneKey && story[activeSceneKey]) {
+      const activeScene = story[activeSceneKey];
+      if (activeScene.ending) {
+        choicesArea.innerHTML = `<div class="waiting-text">모든 대화가 끝났습니다.</div>`;
+      } else {
+        renderChoices(activeScene.choices || []);
+      }
+      return;
+    }
+
+    choicesArea.innerHTML = `<div class="waiting-text">대화를 선택해 진행하세요.</div>`;
+  }
+
+  function goToChatList() {
+    screenMode = "list";
+    roomScreen.classList.remove("active");
+    listScreen.classList.add("active");
+    updateUnreadUI();
+  }
+
+  function openChatRoom(roomKey) {
+    hideToastBanner();
+    screenMode = "room";
+    currentRoom = roomKey;
+    const c = CHARS[roomKey];
+
+    roomAvatar.src = c.photo;
+    roomName.innerText = c.name;
+
+    Object.keys(panes).forEach(k => {
+      panes[k].classList.toggle("active", k === roomKey);
+    });
+
+    unreadCount[roomKey] = 0;
+    updateUnreadUI();
+
+    listScreen.classList.remove("active");
+    roomScreen.classList.add("active");
+    panes[roomKey].scrollTop = panes[roomKey].scrollHeight;
+
+    syncChoicesForCurrentRoom();
+  }
+
+  function handleRoomSelect(roomKey) {
+    openChatRoom(roomKey);
+    if (roomKey === "yunho" && !hasStartedYunhoStory && !isPlaying) {
+      hasStartedYunhoStory = true;
+      playScene("start_yunho");
+    }
+  }
+
+  function appendBubbleToRoom(roomKey, { who, text, img }, timingOptions = {}) {
+    const pane = panes[roomKey];
+    const typingEl = typings[roomKey];
+    const { timeStr, dayIndex } = resolveNextTime(timingOptions);
+
+    syncDateDivider(roomKey, dayIndex);
+
+    const row = createBubbleElement(roomKey, { who, text, img, timeStr });
+
+    pane.insertBefore(row, typingEl);
+    pane.scrollTop = pane.scrollHeight;
+
+    const previewText = text || (img ? "사진을 보냈습니다." : "새 메시지");
+    document.getElementById(`lastMsg-${roomKey}`).innerText = previewText;
+    document.getElementById(`lastTime-${roomKey}`).innerText = timeStr;
+
+    const isViewingThisRoom = (screenMode === "room" && currentRoom === roomKey);
+    const isViewingOtherOneOnOneRoom = (
+      screenMode === "room" &&
+      (currentRoom === "yunho" || currentRoom === "wooyoung") &&
+      currentRoom !== roomKey
+    );
+
+    if (!isViewingThisRoom && who !== "user") {
+      unreadCount[roomKey] += 1;
+      updateUnreadUI();
+
+      // 윤호 방 대화 중엔 우영 카톡만, 우영 방 대화 중엔 윤호 카톡만 미리보기 배너 표시
+      if (isViewingOtherOneOnOneRoom) {
+        showToastBanner(roomKey, previewText, timeStr);
+      }
+    }
+  }
+
+  function showTyping(roomKey, show) {
+    const typingEl = typings[roomKey];
+    if (!typingEl) return;
+    typingEl.style.display = show ? "flex" : "none";
+    if (show) {
+      panes[roomKey].scrollTop = panes[roomKey].scrollHeight;
+    }
+  }
+
+  function wait(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+  }
+
+  function renderChoices(choices = []) {
+    choicesArea.innerHTML = "";
+    if (!choices || choices.length === 0) {
+      choicesArea.innerHTML = `<div class="waiting-text">대화가 종료되었습니다.</div>`;
+      return;
+    }
+
+    choices.forEach(choice => {
+      const btn = document.createElement("button");
+      btn.className = "choice-btn";
+      btn.type = "button";
+
+      const nextScene = story[choice.next];
+      const nextRoom = nextScene?.room;
+      const isRoomSwitch = nextRoom && nextRoom !== currentRoom;
+
+      btn.innerText = isRoomSwitch
+        ? `${choice.text} (${CHARS[nextRoom].name} 방으로 이동)`
+        : choice.text;
+
+      btn.onclick = () => {
+        if (isPlaying) return;
+        if (isRoomSwitch) {
+          openChatRoom(nextRoom);
+        }
+        choicesArea.innerHTML = `<div class="waiting-text">메시지를 전송하는 중...</div>`;
+        playScene(choice.next, { addMins: choice.addMins });
+      };
+      choicesArea.appendChild(btn);
+    });
+  }
+
+  function renderEndingCard(roomKey, ending) {
+    if (!ending) return;
+    const pane = panes[roomKey];
+    const typingEl = typings[roomKey];
+
+    const card = document.createElement("div");
+    card.className = "ending-card";
+    card.innerHTML = `
+      <div class="ending-badge">${ending.badge || "ENDING"}</div>
+      <div class="ending-title">${ending.title || ""}</div>
+      <div class="ending-desc">${ending.desc || ""}</div>
+      <button class="restart-btn" type="button" onclick="restartStory()">처음부터 다시 하기</button>
+    `;
+    pane.insertBefore(card, typingEl);
+    pane.scrollTop = pane.scrollHeight;
+  }
+
+  async function playScene(sceneKey, transitionTiming = {}) {
+    const scene = story[sceneKey];
+    if (!scene || isPlaying) return;
+
+    isPlaying = true;
+    isSceneFinished = false;
+    activeSceneKey = sceneKey;
+
+    const targetRoom = scene.room;
+    syncChoicesForCurrentRoom();
+
+    let pendingTiming = {
+      at: scene.at,
+      addMins: transitionTiming.addMins
+    };
+
+    const lines = scene.lines || [];
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const lineRoom = line.room || targetRoom;
+      const timingForLine = {
+        at: line.at || pendingTiming.at,
+        addMins: line.addMins !== undefined ? line.addMins : pendingTiming.addMins,
+        defaultStep: i === 0 ? 0 : 1
+      };
+      pendingTiming = {};
+
+      if (line.who !== "user") {
+        showTyping(lineRoom, true);
+        await wait(650);
+        showTyping(lineRoom, false);
+      } else {
+        await wait(300);
+      }
+
+      appendBubbleToRoom(lineRoom, line, timingForLine);
+      await wait(350);
+    }
+
+    isPlaying = false;
+    isSceneFinished = true;
+
+    if (scene.ending) {
+      renderEndingCard(targetRoom, scene.ending);
+      syncChoicesForCurrentRoom();
+      return;
+    }
+
+    syncChoicesForCurrentRoom();
+  }
+
+  function restartStory() {
+    if (isPlaying) return;
+    hideToastBanner();
+    closeImageViewer();
+
+    simMinutes = START_MINUTES;
+    hasFirstMessage = false;
+    lastRoomDay.yunho = 0;
+    lastRoomDay.wooyoung = 0;
+    hasStartedYunhoStory = false;
+    activeSceneKey = null;
+    isSceneFinished = false;
+    unreadCount.yunho = 0;
+    unreadCount.wooyoung = 0;
+
+    ["yunho", "wooyoung"].forEach(k => {
+      const pane = panes[k];
+      const typingEl = typings[k];
+      Array.from(pane.children).forEach(child => {
+        if (child === typingEl) return;
+        if (child.classList.contains("date-divider") && !child.classList.contains("dynamic-divider")) {
+          return;
+        }
+        child.remove();
+      });
+    });
+
+    applyInitialPresets();
+    updateUnreadUI();
+    choicesArea.innerHTML = `<div class="waiting-text">대화를 선택해 진행하세요.</div>`;
+    goToChatList();
+  }
+
+  // 초기화 실행
+  applyInitialPresets();
+  updateUnreadUI();
+</script>
+</body>
+</html>
